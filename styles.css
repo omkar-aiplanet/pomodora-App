@@ -1,0 +1,437 @@
+/* ============================================================
+   Pomodoro — a focus timer rebuilt as Cirillo's wind-up clock
+   ============================================================ */
+
+@property --angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 150deg;
+}
+
+:root {
+  /* Palette — a dim cucina at night */
+  --espresso:   #17120e;
+  --espresso-2: #211913;
+  --espresso-3: #2c2219;
+  --bone:       #ece3d2;
+  --bone-dim:   #ece3d299;
+  --bone-faint: #ece3d240;
+  --tomato:     #e2452d;
+  --tomato-deep:#b5301c;
+  --vine:       #8fa15a;
+  --vine-deep:  #6f8043;
+
+  /* The active session colour, swapped by mode */
+  --accent:      var(--tomato);
+  --accent-deep: var(--tomato-deep);
+
+  --dial: clamp(248px, 76vmin, 392px);
+
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  font-family: var(--font-mono);
+  color: var(--bone);
+  background:
+    radial-gradient(120% 90% at 50% -10%, #241a12 0%, var(--espresso) 55%) fixed,
+    var(--espresso);
+  /* faint grain so the dark field is never flat */
+  background-image:
+    radial-gradient(120% 90% at 50% -10%, #241a12 0%, rgba(23,18,14,0) 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage {
+  width: 100%;
+  max-width: 30rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(1.1rem, 3.2vw, 1.7rem);
+}
+
+/* ---------- Masthead ---------- */
+.masthead { text-align: center; }
+
+.eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+  font-style: italic;
+  font-family: var(--font-display);
+  margin-bottom: 0.35rem;
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  font-size: clamp(1.9rem, 7vw, 2.7rem);
+  line-height: 1;
+  letter-spacing: -0.015em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.wordmark__mark {
+  width: 0.92em;
+  height: 0.92em;
+  color: var(--tomato);
+  flex: none;
+}
+
+/* ---------- Mode tabs ---------- */
+.modes {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: var(--espresso-2);
+  box-shadow: inset 0 0 0 1px var(--bone-faint), inset 0 2px 6px #0006;
+}
+
+.mode {
+  font: inherit;
+  font-size: 0.82rem;
+  letter-spacing: 0.01em;
+  color: var(--bone-dim);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.25s var(--ease), background 0.25s var(--ease);
+}
+
+.mode:hover { color: var(--bone); }
+
+.mode.is-active {
+  color: var(--espresso);
+  background: var(--bone);
+  font-weight: 500;
+}
+
+/* ---------- The dial: the signature ---------- */
+.dial {
+  position: relative;
+  width: var(--dial);
+  height: var(--dial);
+  flex: none;
+  isolation: isolate;
+}
+
+/* the winding sector — depletes clockwise from 12 o'clock */
+.dial__wedge {
+  position: absolute;
+  inset: 7.5%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    var(--accent) 0deg,
+    var(--accent-deep) var(--angle),
+    transparent var(--angle) 360deg
+  );
+  transition: --angle 0.95s linear;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--accent) 40%, transparent));
+}
+
+.dial.is-instant .dial__wedge { transition: none; }
+
+/* engraved face: ticks + minute numbers, drawn over the sector */
+.dial__face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.dial__face .tick { stroke: var(--bone); }
+.dial__face .tick--minor { stroke-width: 1; opacity: 0.28; }
+.dial__face .tick--major { stroke-width: 2; opacity: 0.7; }
+.dial__face .numeral {
+  fill: var(--bone);
+  opacity: 0.55;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* the hub holds the readout and masks the sector into a ring */
+.dial__hub {
+  position: absolute;
+  inset: 21%;
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 0.15rem;
+  background:
+    radial-gradient(circle at 50% 38%, var(--espresso-3), var(--espresso-2) 70%);
+  box-shadow:
+    0 0 0 1px var(--bone-faint),
+    inset 0 2px 10px #0008,
+    0 14px 30px -18px #000;
+}
+
+.dial__time {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2.7rem, 17vmin, 4rem);
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  color: var(--bone);
+}
+
+.dial__label {
+  font-size: 0.68rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 500;
+  transition: color 0.4s var(--ease);
+}
+
+/* gentle breathing only while a session runs */
+.dial.is-running .dial__wedge {
+  animation: breathe 3.6s var(--ease) infinite;
+}
+@keyframes breathe {
+  50% { filter: drop-shadow(0 0 26px color-mix(in srgb, var(--accent) 60%, transparent)); }
+}
+
+/* the single celebratory beat when a round completes */
+.dial.is-done .dial__hub { animation: ring 0.7s var(--ease); }
+@keyframes ring {
+  0%   { transform: scale(1); }
+  30%  { transform: scale(1.045); box-shadow: 0 0 0 1px var(--accent), inset 0 2px 10px #0008, 0 0 40px -6px var(--accent); }
+  100% { transform: scale(1); }
+}
+
+/* break sessions wind down in vine green */
+.dial[data-mode="short"], .dial[data-mode="long"] {
+  --accent: var(--vine);
+  --accent-deep: var(--vine-deep);
+}
+
+/* ---------- Round markers ---------- */
+.rounds {
+  display: flex;
+  gap: 0.55rem;
+  min-height: 1rem;
+  align-items: center;
+}
+
+.pip {
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--bone-faint);
+  transition: color 0.4s var(--ease), transform 0.4s var(--ease);
+}
+.pip.is-filled { color: var(--tomato); transform: scale(1.06); }
+
+/* ---------- Controls ---------- */
+.controls {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.btn {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: 999px;
+  transition: transform 0.12s var(--ease), background 0.25s var(--ease), color 0.25s var(--ease);
+}
+.btn:active { transform: translateY(1px) scale(0.99); }
+
+.btn--primary {
+  background: var(--tomato);
+  color: #fff5ef;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.92rem;
+  padding: 0.95rem 2.6rem;
+  box-shadow: 0 12px 28px -12px var(--tomato-deep), inset 0 1px 0 #ffffff30;
+}
+.btn--primary:hover { background: #ef5236; }
+
+.btn--ghost {
+  background: transparent;
+  color: var(--bone-dim);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.95rem 1.1rem;
+  box-shadow: inset 0 0 0 1px var(--bone-faint);
+}
+.btn--ghost:hover { color: var(--bone); box-shadow: inset 0 0 0 1px var(--bone-dim); }
+
+/* ---------- Settings ---------- */
+.settings {
+  width: 100%;
+  background: var(--espresso-2);
+  border-radius: 1rem;
+  box-shadow: inset 0 0 0 1px var(--bone-faint);
+}
+
+.settings__summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.8rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+  user-select: none;
+}
+.settings__summary::-webkit-details-marker { display: none; }
+.settings__summary svg { width: 0.9rem; height: 0.9rem; transition: transform 0.3s var(--ease); }
+.settings[open] .settings__summary svg { transform: rotate(180deg); }
+.settings__summary:hover { color: var(--bone); }
+
+.settings__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.2rem 1rem 1rem;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--bone-faint);
+}
+.stepper__label { font-size: 0.82rem; color: var(--bone-dim); }
+
+.stepper__control { display: flex; align-items: center; gap: 0.6rem; flex: none; }
+.stepper__value { min-width: 4.2rem; text-align: center; font-size: 0.8rem; color: var(--bone-dim); }
+.stepper__value b { color: var(--bone); font-weight: 600; }
+
+.stepper__btn {
+  width: 1.9rem; height: 1.9rem;
+  border-radius: 50%;
+  border: 0;
+  background: var(--espresso-3);
+  color: var(--bone);
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--bone-faint);
+  transition: background 0.2s var(--ease);
+}
+.stepper__btn:hover { background: var(--accent); color: var(--espresso); }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0 0.2rem;
+  border-top: 1px solid var(--bone-faint);
+  cursor: pointer;
+}
+.toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+.toggle__track {
+  width: 2.4rem; height: 1.35rem; border-radius: 999px; flex: none;
+  background: var(--espresso-3);
+  box-shadow: inset 0 0 0 1px var(--bone-faint);
+  position: relative;
+  transition: background 0.25s var(--ease);
+}
+.toggle__thumb {
+  position: absolute; top: 0.18rem; left: 0.18rem;
+  width: 0.99rem; height: 0.99rem; border-radius: 50%;
+  background: var(--bone-dim);
+  transition: transform 0.25s var(--ease), background 0.25s var(--ease);
+}
+.toggle input:checked + .toggle__track { background: var(--tomato); }
+.toggle input:checked + .toggle__track .toggle__thumb { transform: translateX(1.05rem); background: #fff5ef; }
+.toggle__text { font-size: 0.82rem; color: var(--bone-dim); }
+
+/* ---------- Hints + toast ---------- */
+.hints {
+  display: flex;
+  gap: 1.3rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--bone-faint);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 0.35rem;
+  background: var(--espresso-2);
+  box-shadow: inset 0 0 0 1px var(--bone-faint);
+  color: var(--bone-dim);
+  margin-right: 0.35rem;
+}
+
+.toast {
+  position: fixed;
+  bottom: 1.5rem; left: 50%;
+  transform: translate(-50%, 1.5rem);
+  background: var(--bone);
+  color: var(--espresso);
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 0.92rem;
+  padding: 0.7rem 1.3rem;
+  border-radius: 999px;
+  box-shadow: 0 18px 40px -16px #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
+}
+.toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Focus + a11y ---------- */
+:focus-visible {
+  outline: 2px solid var(--bone);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .dial__wedge { transition: none; }
+}
